@@ -1,0 +1,13 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+backend/orchestrator.db
+backend/.env
+.env
+.venv/
+
+# tsc -b composite build artifacts
+frontend/vite.config.js
+frontend/vite.config.d.ts
+*.tsbuildinfo

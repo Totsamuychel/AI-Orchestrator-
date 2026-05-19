@@ -1,0 +1,45 @@
+name: orchestrator-hub
+
+# The orchestrator manages each bot through that bot's OWN compose file
+# (see config.json *_command) via the mounted Docker socket. The bot
+# repos are NOT redefined here — they keep their own multi-service
+# stacks (Postgres, Ollama, etc.) untouched.
+#
+# Expected layout (siblings of orchestrator-hub/):
+#   ../threads_bot     -> https://github.com/Totsamuychel/Threads_bot
+#   ../tg_bot          -> https://github.com/Totsamuychel/AI-bot-for-Telegram-Channels-
+#   ../tiktok_poster   -> (optional, no public repo yet)
+
+services:
+  orchestrator:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: orchestrator
+    # Published on 8080 so it does not collide with threads_bot's
+    # host port 8000. The app itself still listens on 8000 in-container.
+    ports:
+      - "8080:8000"
+    environment:
+      ORCH_USERNAME: ${ORCH_USERNAME:-admin}
+      ORCH_PASSWORD: ${ORCH_PASSWORD:-admin}
+      ORCH_SECRET_KEY: ${ORCH_SECRET_KEY:-please-change-me}
+      ORCH_POLL_INTERVAL: "5"
+      # Resolve config.json relative paths (../threads_bot/...) and run
+      # compose commands from the mounted workspace copy.
+      ORCH_PROJECT_ROOT: /workspace/orchestrator-hub
+      ORCH_COMPOSE_DIR: /workspace/orchestrator-hub
+    volumes:
+      # Control sibling bot stacks from inside the orchestrator.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Mount the parent workspace so ../threads_bot, ../tg_bot compose
+      # files and their .env files resolve under /workspace.
+      - ..:/workspace
+      - ./config.json:/app/config.json
+    networks:
+      - bots_network
+    restart: unless-stopped
+
+networks:
+  bots_network:
+    driver: bridge

@@ -1,0 +1,44 @@
+[
+  {
+    "id": "threads_bot",
+    "name": "Threads Bot",
+    "icon": "threads",
+    "repo_url": "https://github.com/Totsamuychel/Threads_bot",
+    "external_url": "http://localhost:8000",
+    "health_check_url": null,
+    "container_name": "threads_bot-app-1",
+    "start_command": "docker compose -p threads_bot -f ../threads_bot/docker-compose.yml up -d",
+    "stop_command": "docker compose -p threads_bot -f ../threads_bot/docker-compose.yml stop",
+    "restart_command": "docker compose -p threads_bot -f ../threads_bot/docker-compose.yml restart",
+    "log_command": "docker logs threads_bot-app-1 --tail 200",
+    "env_file": "../threads_bot/.env"
+  },
+  {
+    "id": "tg_news_bot",
+    "name": "TG News Bot",
+    "icon": "telegram",
+    "repo_url": "https://github.com/Totsamuychel/AI-bot-for-Telegram-Channels-",
+    "external_url": "http://localhost:8003",
+    "health_check_url": null,
+    "container_name": "tg_bot-admin_bot-1",
+    "start_command": "docker compose -p tg_bot -f ../tg_bot/docker-compose.yml up -d",
+    "stop_command": "docker compose -p tg_bot -f ../tg_bot/docker-compose.yml stop",
+    "restart_command": "docker compose -p tg_bot -f ../tg_bot/docker-compose.yml restart",
+    "log_command": "docker logs tg_bot-admin_bot-1 --tail 200",
+    "env_file": "../tg_bot/.env"
+  },
+  {
+    "id": "tiktok_poster",
+    "name": "TikTok Auto-Poster",
+    "icon": "tiktok",
+    "repo_url": null,
+    "external_url": null,
+    "health_check_url": null,
+    "container_name": "tiktok_poster",
+    "start_command": "docker compose -p tiktok_poster -f ../tiktok_poster/docker-compose.yml up -d",
+    "stop_command": "docker compose -p tiktok_poster -f ../tiktok_poster/docker-compose.yml stop",
+    "restart_command": "docker compose -p tiktok_poster -f ../tiktok_poster/docker-compose.yml restart",
+    "log_command": "docker logs tiktok_poster --tail 200",
+    "env_file": "../tiktok_poster/.env"
+  }
+]
