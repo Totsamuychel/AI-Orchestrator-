@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from itsdangerous import BadSignature
@@ -6,6 +7,8 @@ from itsdangerous import BadSignature
 from ..auth import _serializer
 from ..config import get_settings
 from .services import build_status_payload
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -37,4 +40,8 @@ async def ws_status(websocket: WebSocket):
     except WebSocketDisconnect:
         return
     except Exception:
-        await websocket.close()
+        logger.exception("Unexpected error in WebSocket handler; closing connection")
+        try:
+            await websocket.close()
+        except Exception:
+            pass

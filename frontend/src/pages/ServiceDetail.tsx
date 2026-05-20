@@ -33,6 +33,8 @@ export default function ServiceDetail() {
   const [edited, setEdited] = useState<Record<string, string>>({});
   const [history, setHistory] = useState<HistoryPoint[]>([]);
   const esRef = useRef<EventSource | null>(null);
+  const esRetryRef = useRef(0);
+  const esTimerRef = useRef<number | null>(null);
 
   const refreshStatus = useCallback(() => {
     getServiceStatus(id).then(setSvc).catch(() => {});
@@ -44,23 +46,42 @@ export default function ServiceDetail() {
     getLogs(id).then(setLines).catch(() => {});
     getConfig(id).then(setEnv).catch(() => {});
 
-    const es = new EventSource(`/api/services/${id}/logs/stream`, {
-      withCredentials: true,
-    });
-    esRef.current = es;
-    es.onmessage = (ev) => {
-      try {
-        const line: LogLine = JSON.parse(ev.data);
-        setLines((prev) => [...prev.slice(-400), line]);
-      } catch {
-        /* ignore */
-      }
+    let destroyed = false;
+
+    const connectSse = () => {
+      if (destroyed) return;
+      const es = new EventSource(`/api/services/${id}/logs/stream`, {
+        withCredentials: true,
+      });
+      esRef.current = es;
+
+      es.onopen = () => {
+        esRetryRef.current = 0;
+      };
+      es.onmessage = (ev) => {
+        try {
+          const line: LogLine = JSON.parse(ev.data);
+          setLines((prev) => [...prev.slice(-400), line]);
+        } catch {
+          /* ignore malformed frame */
+        }
+      };
+      es.onerror = () => {
+        es.close();
+        if (destroyed) return;
+        const delay = Math.min(1000 * 2 ** esRetryRef.current, 30000);
+        esRetryRef.current += 1;
+        esTimerRef.current = window.setTimeout(connectSse, delay);
+      };
     };
-    es.onerror = () => es.close();
+
+    connectSse();
 
     const t = window.setInterval(refreshStatus, 15000);
     return () => {
-      es.close();
+      destroyed = true;
+      if (esTimerRef.current !== null) window.clearTimeout(esTimerRef.current);
+      esRef.current?.close();
       window.clearInterval(t);
     };
   }, [id, refreshStatus]);
@@ -68,7 +89,7 @@ export default function ServiceDetail() {
   const chartData = useMemo(
     () =>
       history.map((p) => ({
-        t: new Date(p.checked_at + "Z").toLocaleTimeString([], {
+        t: new Date(p.checked_at).toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
         }),

@@ -6,7 +6,7 @@ import StatusBadge from "./StatusBadge";
 
 function timeAgo(iso: string): string {
   if (!iso) return "—";
-  const diff = Date.now() - new Date(iso + "Z").getTime();
+  const diff = Date.now() - new Date(iso).getTime();
   const s = Math.max(0, Math.floor(diff / 1000));
   if (s < 60) return `${s}s ago`;
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;

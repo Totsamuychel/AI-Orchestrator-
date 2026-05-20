@@ -1,6 +1,7 @@
 """Determine service status via HTTP health check, Docker state, then log keywords."""
 
 import asyncio
+import logging
 from dataclasses import dataclass
 
 import httpx
@@ -8,6 +9,8 @@ import httpx
 from ..config import ServiceConfig, get_settings
 from .docker_client import get_client
 from .log_reader import read_logs
+
+logger = logging.getLogger(__name__)
 
 RUNNING = "running"
 STOPPED = "stopped"
@@ -35,7 +38,8 @@ async def _http_health(url: str) -> HealthResult | None:
             return HealthResult(RUNNING, f"HTTP 200 from {url}")
         return HealthResult(ERROR, f"HTTP {resp.status_code} from {url}")
     except Exception as exc:
-        return HealthResult(ERROR, f"health check failed: {exc}")
+        logger.debug("HTTP health check failed for %s: %s", url, exc)
+        return HealthResult(ERROR, f"health check failed: {type(exc).__name__}")
 
 
 async def _docker_health(service: ServiceConfig) -> HealthResult | None:
@@ -52,7 +56,8 @@ async def _docker_health(service: ServiceConfig) -> HealthResult | None:
         if state in ("exited", "created", "paused", "dead"):
             return HealthResult(STOPPED, f"container {state}")
         return HealthResult(UNKNOWN, f"container {state}")
-    except Exception:
+    except Exception as exc:
+        logger.debug("Docker health check failed for %s: %s", service.id, exc)
         return HealthResult(STOPPED, "container not found")
 
 
@@ -69,7 +74,8 @@ async def check_service(service: ServiceConfig) -> HealthResult:
     # Inspect the last log lines for failure keywords + surface the tail.
     try:
         logs = await read_logs(service, tail=20)
-    except Exception:
+    except Exception as exc:
+        logger.warning("Could not read logs for %s during health check: %s", service.id, exc)
         logs = []
 
     # Don't surface orchestrator/Docker-infrastructure errors as if they

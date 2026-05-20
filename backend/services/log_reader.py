@@ -1,10 +1,14 @@
 """Read logs from a Docker container, falling back to the configured shell command."""
 
 import asyncio
+import logging
+from collections import deque
 from typing import AsyncGenerator, List
 
 from ..config import ServiceConfig
 from .docker_client import get_client
+
+logger = logging.getLogger(__name__)
 
 
 def _classify(line: str) -> str:
@@ -37,7 +41,8 @@ async def read_logs(service: ServiceConfig, tail: int = 200) -> List[str]:
             text = raw.decode("utf-8", errors="replace")
             return [ln for ln in text.splitlines() if ln.strip()]
         except Exception as exc:
-            return [f"[orchestrator] could not read docker logs: {exc}"]
+            logger.warning("Could not read Docker logs for %s: %s", service.id, exc)
+            return [f"[orchestrator] could not read docker logs: {type(exc).__name__}"]
 
     # Fallback: run the configured log command.
     try:
@@ -50,7 +55,8 @@ async def read_logs(service: ServiceConfig, tail: int = 200) -> List[str]:
         text = stdout.decode("utf-8", errors="replace")
         return [ln for ln in text.splitlines() if ln.strip()][-tail:]
     except Exception as exc:
-        return [f"[orchestrator] log command failed: {exc}"]
+        logger.warning("Log command failed for %s: %s", service.id, exc)
+        return [f"[orchestrator] log command failed: {type(exc).__name__}"]
 
 
 async def stream_logs(
@@ -83,17 +89,17 @@ async def stream_logs(
                         yield line
             return
         except Exception as exc:
-            yield f"[orchestrator] could not stream docker logs: {exc}"
+            logger.warning("Could not stream Docker logs for %s: %s", service.id, exc)
+            yield f"[orchestrator] could not stream docker logs: {type(exc).__name__}"
             return
 
     # Fallback: tail the configured log command on an interval.
-    seen: set[str] = set()
+    # deque(maxlen) automatically evicts oldest entries, preventing unbounded growth.
+    seen: deque[str] = deque(maxlen=500)
     while True:
         lines = await read_logs(service, tail=50)
         for ln in lines:
             if ln not in seen:
-                seen.add(ln)
+                seen.append(ln)
                 yield ln
-        if len(seen) > 2000:
-            seen.clear()
         await asyncio.sleep(3)

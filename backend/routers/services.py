@@ -1,16 +1,17 @@
 import asyncio
 import json
-from datetime import datetime, timedelta
+import logging
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..auth import require_session
 from ..config import get_service, get_services
-from ..database import SessionLocal, get_db
+from ..database import db_session, get_db
 from ..models import ServiceStatus
 from ..services.env_manager import read_env, write_env
 from ..services.health_checker import check_service
@@ -21,20 +22,18 @@ from ..services.process_manager import (
     stop_service,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/services", tags=["services"])
 
 
 def _record_status(service_id: str, status: str, detail: str) -> None:
-    db = SessionLocal()
+    # Truncate detail to avoid storing oversized strings from log excerpts.
+    safe_detail = detail[:500] if detail else ""
     try:
-        db.add(
-            ServiceStatus(service_id=service_id, status=status, detail=detail)
-        )
-        db.commit()
+        with db_session() as db:
+            db.add(ServiceStatus(service_id=service_id, status=status, detail=safe_detail))
     except Exception:
-        db.rollback()
-    finally:
-        db.close()
+        logger.exception("Failed to record status for service %s", service_id)
 
 
 async def build_status_payload() -> List[dict]:
@@ -54,7 +53,7 @@ async def build_status_payload() -> List[dict]:
                 "status": res.status,
                 "detail": res.detail,
                 "last_log": res.last_log,
-                "checked_at": datetime.utcnow().isoformat(),
+                "checked_at": datetime.now(timezone.utc).isoformat(),
             }
         )
     return payload
@@ -81,7 +80,7 @@ async def service_status(service_id: str, _: str = Depends(require_session)):
         "status": res.status,
         "detail": res.detail,
         "last_log": res.last_log,
-        "checked_at": datetime.utcnow().isoformat(),
+        "checked_at": datetime.now(timezone.utc).isoformat(),
     }
 
 
@@ -114,7 +113,9 @@ async def restart(service_id: str, _: str = Depends(require_session)):
 
 @router.get("/{service_id}/logs")
 async def logs(
-    service_id: str, tail: int = 200, _: str = Depends(require_session)
+    service_id: str,
+    tail: int = Query(default=200, ge=1, le=5000),
+    _: str = Depends(require_session),
 ):
     svc = get_service(service_id)
     if svc is None:
@@ -168,14 +169,15 @@ async def put_config(
 @router.get("/{service_id}/history")
 async def history(
     service_id: str,
-    hours: int = 24,
+    hours: int = Query(default=24, ge=1, le=168),
+    limit: int = Query(default=500, ge=1, le=2000),
     db: Session = Depends(get_db),
     _: str = Depends(require_session),
 ):
     svc = get_service(service_id)
     if svc is None:
         raise HTTPException(status_code=404, detail="Service not found")
-    since = datetime.utcnow() - timedelta(hours=hours)
+    since = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=hours)
     rows = (
         db.query(ServiceStatus)
         .filter(
@@ -183,6 +185,7 @@ async def history(
             ServiceStatus.checked_at >= since,
         )
         .order_by(ServiceStatus.checked_at.asc())
+        .limit(limit)
         .all()
     )
     return {

@@ -1,6 +1,10 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, Integer, String, Text
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 from .database import Base
 
@@ -14,7 +18,7 @@ class ServiceStatus(Base):
     service_id = Column(String, index=True, nullable=False)
     status = Column(String, nullable=False)  # running | stopped | error | unknown
     detail = Column(Text, default="")
-    checked_at = Column(DateTime, default=datetime.utcnow, index=True)
+    checked_at = Column(DateTime, default=_utcnow, index=True)
 
 
 class LogEntry(Base):
@@ -26,4 +30,4 @@ class LogEntry(Base):
     service_id = Column(String, index=True, nullable=False)
     line = Column(Text, nullable=False)
     level = Column(String, default="info")
-    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    created_at = Column(DateTime, default=_utcnow, index=True)

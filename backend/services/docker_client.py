@@ -5,7 +5,10 @@ unreachable (e.g. during local frontend development), so every caller
 checks `client is None` and falls back to subprocess where possible.
 """
 
+import logging
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 try:
     import docker
@@ -30,5 +33,6 @@ def get_client() -> Optional["DockerClient"]:
         _client = docker.from_env()
         _client.ping()
     except Exception:
+        logger.warning("Docker daemon unavailable; falling back to subprocess commands")
         _client = None
     return _client

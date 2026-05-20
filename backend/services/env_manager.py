@@ -14,6 +14,14 @@ MASK = "***"
 SECRET_HINTS = ("TOKEN", "PASSWORD", "SECRET", "KEY", "API", "PASS")
 
 
+def _strip_quotes(value: str) -> str:
+    """Remove surrounding single or double quotes from a .env value."""
+    v = value.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in ('"', "'"):
+        return v[1:-1]
+    return v
+
+
 def _is_secret(key: str) -> bool:
     upper = key.upper()
     return any(hint in upper for hint in SECRET_HINTS)
@@ -45,7 +53,7 @@ def read_env(service: ServiceConfig) -> List[Dict[str, str]]:
         entries.append(
             {
                 "key": key,
-                "value": MASK if secret else value.strip(),
+                "value": MASK if secret else _strip_quotes(value),
                 "secret": secret,
             }
         )
@@ -66,7 +74,7 @@ def write_env(service: ServiceConfig, updates: Dict[str, str]) -> bool:
             if not line or line.startswith("#") or "=" not in line:
                 continue
             k, _, v = line.partition("=")
-            existing[k.strip()] = v.strip()
+            existing[k.strip()] = _strip_quotes(v)
             order.append(k.strip())
 
     for key, value in updates.items():
